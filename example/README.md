@@ -10,8 +10,21 @@ These files preserve the real text contracts from one finished 60-second edit.
 
 This folder is a reference, not a runnable demo.
 
-The public repository does not include the source footage, face measurements, shorter cut lists or
-private product assets. Use these files to understand the format. Use your own footage and assets for a build.
+The exact missing inputs are:
+
+- The original source recording and its cleaned local copy.
+- `faces.tsv`, which holds the measured face position for each cut.
+- `cuts-15.tsv` and `cuts-30.tsv`.
+- `broll-15.tsv` and `broll-30.tsv`.
+- `assets/screens/04-exercise.png`.
+- `assets/screens/05-resultsheet.png`.
+- `assets/screens/07-playbook.png`.
+- `assets/screens/03-learn-path.png`.
+- `assets/app-icon.png` and `assets/wordmark.png`.
+
+The PNG files are private Jayla product images from the original ad shoot.
+
+Use these files to understand the format. Use your own footage and assets for a build.
 
 Run the repository tests for an independent synthetic verification:
 
