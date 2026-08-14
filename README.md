@@ -9,37 +9,34 @@ I shot one take on my phone and got twelve finished ads back. Three lengths, two
 captions burned in, brand cards on the wall beside my head. I haven't opened an editing app since
 July.
 
-You don't need to be technical for this. You need to know what you want.
+Your directions stay plain. The current public setup still uses a terminal.
+
+## What comes out
+
+One phone take produced twelve finished files across three lengths and two aspect ratios.
+
+[![A review grid with the finished video set](https://brookejlacey.com/boring-tools/img/review-page.jpg)](https://brookejlacey.com/boring-tools)
+
+The [full build record](https://brookejlacey.com/boring-tools) shows the cut list, wall cards and final verification.
 
 ## Do this
 
-**A. Install the free parts.** This is a macOS tool. Apple Silicon is what the fast encode wants.
+**A. Create a project and install the skill.** This is a macOS tool. Apple Silicon enables the fast encode.
 
 ```
+mkdir my-video-project
+cd my-video-project
+npx skills add brookejlacey/boring-tools -a claude-code -y
 brew install ffmpeg whisper-cpp
-pip3 install pillow numpy opencv-python mediapipe
-mkdir -p ~/.cache/whisper
-curl -L -o ~/.cache/whisper/ggml-small.en.bin \
-  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r .claude/skills/boring-tools/requirements.lock
+python3 .claude/skills/boring-tools/scripts/download-models.py
 ```
 
-The last one is the speech model, about 500MB. It reads your words off the audio, so captions and
-dead-air cutting both need it.
+The last command downloads three pinned models. It verifies each file before use. The speech model is about 488MB.
 
-If pip refuses with `externally-managed-environment`, add `--break-system-packages`. That is
-Homebrew guarding its own Python and these are ordinary libraries.
-
-**B. Give your agent the instructions.**
-
-```
-git clone https://github.com/brookejlacey/boring-tools
-mkdir -p your-project/scripts your-project/.claude/skills/boring-tools
-cp -r boring-tools/scripts/. your-project/scripts/
-cp boring-tools/verify.py your-project/scripts/
-cp boring-tools/SKILL.md your-project/.claude/skills/boring-tools/SKILL.md
-```
-
-**C. Tell it what you want.**
+**B. Tell Claude what you want.**
 
 ```
 here's my recording: ~/Movies/take.mov
@@ -47,7 +44,7 @@ cut the dead air, give me a 15, a 30 and a 60, vertical and landscape,
 burn in captions and put my brand cards on the empty wall to my right
 ```
 
-That's it. It reads the instructions, does the work and shows you every step as it goes.
+Claude reads the installed skill, does the work and shows each result.
 
 ## Things worth saying to it
 
@@ -69,8 +66,9 @@ that fails loudly next time.
 Claude Code in a terminal. The desktop app is the same thing with a window around it, so that works
 too. The browser version won't, because your footage isn't in it.
 
-Everything runs on your own machine. Nothing gets uploaded, so your face and your voice stay where you
-left them.
+Setup downloads the listed model files. Normal video work makes no network request.
+
+Everything else runs on your machine. The tools do not upload your footage, face, voice or transcript.
 
 ---
 
@@ -108,12 +106,13 @@ You are not meant to edit those files by hand. They exist so the agent has somet
 | 12 | `wall-clean.py` | Removes a fixed object from a wall across a whole take by borrowing clean wall from the same frame. |
 | 13 | `verify.py` | Dimensions, frame count, audio against video, drift off the grid. Non-zero exit on failure. |
 
-Extras: `blur-background.py` (wants `pip install torch`, which the rest of the chain does not),
+Extras: `blur-background.py` (needs `pip install torch`, a local RVM v1.0.0 checkout
+and local weights),
 `clip_rank.py`, `tighten.sh`, `cut-silence.sh`, `assemble-spans.sh`.
 
-One `rebuild.sh` per shoot runs the chain in order. `example/rebuild.sh` is the real one from the
-shoot this was built on, sitting next to its cut list, timeline and measured geometry. `verify.py`
-you run over the finished renders yourself. It exits non-zero if any of them is wrong.
+One `rebuild.sh` per shoot runs the chain in order. `example/` preserves the real file formats and
+one rebuild recipe. The source footage and private brand assets are not public, so it is a reference
+rather than a runnable demo. `verify.py` runs against finished renders. It exits non-zero if a check fails.
 
 ## Failure modes already paid for
 

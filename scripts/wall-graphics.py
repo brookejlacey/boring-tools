@@ -100,11 +100,12 @@ def read_edge_max(path, fallback=1438):
     """The measured subject edge, or the old hand-measured close-up if the
     measurement has not been run for this shoot yet."""
     try:
-        for line in open(path):
-            if line.startswith("#max"):
-                return int(line.split("\t")[1])
-    except Exception:
-        pass
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                if line.startswith("#max"):
+                    return int(line.split("\t")[1])
+    except (OSError, ValueError, IndexError):
+        return fallback
     return fallback
 
 
@@ -375,7 +376,7 @@ def column_for(W, edge):
     """The wall column: everything to camera-right of her, minus clearance.
 
     Derived, never typed. The hand-measured 1512 was built off a 1438 close-up
-    edge; measuring every cut (scripts/subject-edge.py) puts the tightest at
+    edge; measuring every cut (scripts/subject-bounds.py) puts the tightest at
     1151, so the column starts at 1225 and cards are 647 wide instead of 360.
     One column sized to the TIGHTEST cut, not per-cut geometry: a card window
     routinely spans a wide, a mid and a close, and a card that resizes under

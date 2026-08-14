@@ -12,8 +12,8 @@ emits a markdown cut list. Detects three things mechanically:
 It cannot judge delivery. Where two attempts are both clean it flags BOTH and
 says so, because picking between good takes is taste, not detection.
 """
+import argparse
 import re
-import sys
 from difflib import SequenceMatcher
 
 TS = re.compile(r"\[?(\d+):(\d+):(\d+)[.,](\d+)\s*-->\s*(\d+):(\d+):(\d+)[.,](\d+)\]?\s*(.*)")
@@ -80,8 +80,12 @@ def sim(a, b):
 
 
 def main():
-    cues = load(sys.argv[1])
-    gaps = load_gaps(sys.argv[2]) if len(sys.argv) > 2 else []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("transcript", help="whisper timestamp text or SRT")
+    parser.add_argument("silence_log", nargs="?", help="ffmpeg silencedetect output")
+    args = parser.parse_args()
+    cues = load(args.transcript)
+    gaps = load_gaps(args.silence_log) if args.silence_log else []
     if not cues:
         print("# Cut list\n\nNo timestamped transcript found. Re-run whisper with timestamps.")
         return

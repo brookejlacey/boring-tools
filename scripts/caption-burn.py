@@ -17,7 +17,7 @@ Timings come from the render's own .timeline.tsv rather than being re-derived,
 so captions cannot drift out of step with the cut. Words are timed per cut, on
 short dense audio, which is where whisper's word timestamps are trustworthy.
 
-  ~/.venvs/rvm/bin/python scripts/caption-burn.py CLIP.mp4 SOURCE.MOV [--out OUT.mp4]
+  python3 scripts/caption-burn.py CLIP.mp4 SOURCE.MOV [--out OUT.mp4]
 
 Reads CLIP's sibling .timeline.tsv. Writes OUT (default: CLIP with -cc suffix).
 """
@@ -33,7 +33,9 @@ import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 FONT = "/System/Library/Fonts/Supplemental/Arial Black.ttf"
-MODEL = os.path.expanduser("~/.cache/whisper/ggml-small.en.bin")
+MODEL_ROOT = os.path.expanduser(os.environ.get(
+    "BORING_TOOLS_MODEL_DIR", "~/.cache/boring-tools"))
+MODEL = os.path.join(MODEL_ROOT, "whisper", "ggml-small.en.bin")
 
 # Caption band sits above the platform furniture. TikTok's own chrome eats the
 # bottom fifth, so nothing lands below 0.80 of frame height.
@@ -87,10 +89,9 @@ def words_for(src, start, dur, work, tag):
     # renders as a clean video with no captions on it. A silent no-op is the
     # worst failure this tool has, so it is the one thing checked by hand.
     if not os.path.exists(MODEL):
+        setup = os.path.join(os.path.dirname(__file__), "download-models.py")
         sys.exit(f"caption-burn: no whisper model at {MODEL}\n"
-                 f"  mkdir -p {os.path.dirname(MODEL)}\n"
-                 f"  curl -L -o {MODEL} \\\n"
-                 f"    https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin")
+                 f"  python3 {setup} whisper")
     wav = os.path.join(work, f"{tag}.wav")
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", f"{start:.6f}",
                     "-t", f"{dur:.6f}", "-i", src, "-vn", "-ac", "1", "-ar", "16000",
@@ -98,7 +99,7 @@ def words_for(src, start, dur, work, tag):
     base = os.path.join(work, tag)
     subprocess.run(["whisper-cli", "-m", MODEL, "-f", wav, "-ml", "1", "-sow",
                     "-ojf", "-dtw", "small.en", "-of", base, "-np"],
-                   capture_output=True)
+                   check=True)
     jf = base + ".json"
     if not os.path.exists(jf):
         return []

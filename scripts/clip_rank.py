@@ -12,6 +12,7 @@ import argparse
 import html
 import json
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -109,9 +110,15 @@ def hms(t):
     return f"{h:02d}:{m:02d}:{s:02d}"
 
 
-def ffmpeg_cmd(video, c, out):
-    return (f"ffmpeg -y -ss {c['start']:.1f} -to {c['end']:.1f} -i '{video}' "
-            f"-c:v libx264 -c:a aac -movflags +faststart '{out}'")
+def ffmpeg_args(video, candidate, out):
+    return ["ffmpeg", "-y", "-ss", f"{candidate['start']:.1f}",
+            "-to", f"{candidate['end']:.1f}", "-i", str(video),
+            "-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart", str(out)]
+
+
+def ffmpeg_cmd(video, candidate, out):
+    """A copyable command for the report. Execution uses ffmpeg_args directly."""
+    return shlex.join(ffmpeg_args(video, candidate, out))
 
 
 STYLE = """
@@ -138,6 +145,7 @@ function cp(btn,id){navigator.clipboard.writeText(document.getElementById(id).te
 
 
 def write_html(video, picked, outdir):
+    Path(outdir).mkdir(parents=True, exist_ok=True)
     rows = []
     for n, c in enumerate(picked, 1):
         out = Path(outdir) / "clips" / f"clip-{n:02d}.mp4"
@@ -159,7 +167,7 @@ def write_html(video, picked, outdir):
 {''.join(rows)}
 </body></html>"""
     path = Path(outdir) / "clips.html"
-    path.write_text(doc)
+    path.write_text(doc, encoding="utf-8")
     return path
 
 
@@ -185,10 +193,10 @@ def main():
     print(f"{len(picked)} candidates -> {path}")
 
     if args.cut:
-        (Path(args.outdir) / "clips").mkdir(exist_ok=True)
+        (Path(args.outdir) / "clips").mkdir(parents=True, exist_ok=True)
         for n, c in enumerate(picked[:args.cut], 1):
             out = Path(args.outdir) / "clips" / f"clip-{n:02d}.mp4"
-            subprocess.run(ffmpeg_cmd(args.video, c, out), shell=True, check=True,
+            subprocess.run(ffmpeg_args(args.video, c, out), check=True,
                            capture_output=True)
             print(f"cut {out}")
 

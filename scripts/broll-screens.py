@@ -21,7 +21,7 @@ TWO MODES, because the two aspects are not the same problem.
   fifty-four second ad, which is a dead frame and not a cutaway. In landscape
   the screen goes in the same wall column as the brand cards, beside her head,
   so she stays on camera while the app is shown. The column is measured, not
-  guessed: see scripts/subject-edge.py. This also dissolves a scheduling
+  guessed: see scripts/subject-bounds.py. This also dissolves a scheduling
   problem rather than working around it. Card windows are subtracted against
   the b-roll, which used to mean a screen punched a hole in the card run; now
   it means the column swaps from a card to a phone and back, which is the
@@ -31,7 +31,7 @@ Screens push in from the right the way a real navigation does, which is what
 sells it as a screen recording rather than a slideshow, and each screen drifts
 slowly while it sits so nothing on screen is ever frozen.
 
-  ~/.venvs/rvm/bin/python scripts/broll-screens.py PLAN.tsv W H FPS FRAMES OUTDIR
+  python3 scripts/broll-screens.py PLAN.tsv W H FPS FRAMES OUTDIR
       [--column X0,W]
 
 PLAN.tsv: out_start<TAB>out_end<TAB>image  (times in output seconds)
@@ -107,6 +107,8 @@ def main():
     a = ap.parse_args()
 
     W, H, fps = a.width, a.height, a.fps
+    if W < 1 or H < 1 or fps <= 0 or a.frames < 0:
+        ap.error("width, height and fps must be positive; frames cannot be negative")
     os.makedirs(a.outdir, exist_ok=True)
     plan = load_plan(a.plan)
 
@@ -155,6 +157,8 @@ def main():
                 cur = (s, e, img)
                 break
         path = os.path.join(a.outdir, f"br{fi:06d}.png")
+        if os.path.exists(path):
+            os.unlink(path)
         if cur is None:
             os.link(blank_path, path)
             continue

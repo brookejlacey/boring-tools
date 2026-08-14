@@ -11,7 +11,7 @@ spanning 22.4s, and every boundary derived from it was wrong.
 The envelope has no such failure mode. On a quiet room the floor and the speech
 are tens of dB apart, so a gate placed in the valley between them is exact.
 
-  ~/.venvs/rvm/bin/python scripts/vad-spans.py audio.wav [--floor auto] [--gap 0.6]
+  python3 scripts/vad-spans.py audio.wav [--floor auto] [--gap 0.6]
 
 `--floor auto` reads the level histogram and puts the gate in the valley between
 the room and the voice, which is more reliable than any fixed dB across shoots.
@@ -27,11 +27,15 @@ HOP = 0.02
 
 
 def envelope(path):
-    w = wave.open(path)
-    sr = w.getframerate()
-    x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
-    if w.getnchannels() > 1:
-        x = x.reshape(-1, w.getnchannels()).mean(axis=1)
+    with wave.open(path) as wav:
+        if wav.getsampwidth() != 2 or wav.getcomptype() != "NONE":
+            raise ValueError("audio must be uncompressed 16-bit WAV")
+        sr = wav.getframerate()
+        channels = wav.getnchannels()
+        x = np.frombuffer(wav.readframes(wav.getnframes()), dtype=np.int16)
+    x = x.astype(np.float32) / 32768.0
+    if channels > 1:
+        x = x.reshape(-1, channels).mean(axis=1)
     hop = int(sr * HOP)
     n = len(x) // hop
     frames = x[:n * hop].reshape(n, hop)
@@ -66,6 +70,8 @@ def main():
     a = ap.parse_args()
 
     db, dur = envelope(a.audio)
+    if not len(db) or dur <= 0:
+        sys.exit("audio has no complete 20ms frames")
     gate = auto_floor(db) if a.floor == "auto" else float(a.floor)
     print(f"# gate {gate:.1f}dB  (room {np.percentile(db, 20):.1f}, "
           f"voice {np.percentile(db, 92):.1f})", file=sys.stderr)

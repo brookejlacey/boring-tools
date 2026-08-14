@@ -11,7 +11,7 @@ Measures the iris centre against the centre of the eye opening, in eye-widths,
 which normalises out how large the face is in frame. Positive x is the subject's
 gaze drifting to frame-right, positive y is downward.
 
-  ~/.venvs/rvm/bin/python scripts/eyeline.py SRC.MOV spans.tsv [--samples 6]
+  python3 scripts/eyeline.py SRC.MOV spans.tsv [--samples 6]
 
 Emits "id dx dy mag n" as TSV. `mag` is the offset magnitude in eye-widths; on a
 front-facing phone shoot, under ~0.06 reads as direct address at any size, and
@@ -24,13 +24,12 @@ import argparse
 import os
 import subprocess
 import sys
-import urllib.request
 
 import numpy as np
 
-MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/"
-             "face_landmarker/float16/1/face_landmarker.task")
-MODEL_PATH = os.path.expanduser("~/.cache/cv-models/face_landmarker.task")
+MODEL_ROOT = os.path.expanduser(os.environ.get(
+    "BORING_TOOLS_MODEL_DIR", "~/.cache/boring-tools"))
+MODEL_PATH = os.path.join(MODEL_ROOT, "vision", "face_landmarker.task")
 DET_SIZE = 512      # iris landmarks need more resolution than a face box does
 
 # MediaPipe face-mesh indices.
@@ -44,9 +43,9 @@ R_LID = (386, 374)
 
 def model_path():
     if not os.path.exists(MODEL_PATH):
-        os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
-        print(f"# fetching FaceLandmarker weights -> {MODEL_PATH}", file=sys.stderr)
-        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+        setup = os.path.join(os.path.dirname(__file__), "download-models.py")
+        sys.exit(f"eyeline: no model at {MODEL_PATH}\n"
+                 f"  python3 {setup} eyeline")
     return MODEL_PATH
 
 
@@ -89,6 +88,8 @@ def main():
     ap.add_argument("spans")
     ap.add_argument("--samples", type=int, default=6)
     a = ap.parse_args()
+    if a.samples < 1:
+        ap.error("--samples must be at least 1")
 
     import cv2
     import mediapipe as mp

@@ -45,6 +45,8 @@ def main():
             continue
         words.append({"t": t, "a": s["offsets"]["from"] / 1000.0,
                       "b": s["offsets"]["to"] / 1000.0})
+    if not words:
+        sys.exit("no transcript words found")
 
     raw = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-i", a.audio,

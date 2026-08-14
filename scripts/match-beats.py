@@ -14,6 +14,7 @@ Scoring slides a variable-length window of transcript cues and takes the best
 token-overlap match. Where several attempts score close, the LAST is preferred,
 because a reshoot inside one continuous recording supersedes what came before.
 """
+import argparse
 import json
 import re
 import sys
@@ -79,8 +80,16 @@ def find(cues, target, max_cues=14):
 
 
 def main():
-    cues = load_srt(sys.argv[1])
-    beats = json.load(open(sys.argv[2]))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("transcript", help="timestamped SRT transcript")
+    parser.add_argument("beats", help="JSON beat definitions")
+    parser.add_argument("out", nargs="?", help="write JSON here instead of stdout")
+    args = parser.parse_args()
+    cues = load_srt(args.transcript)
+    if not cues:
+        parser.error("the transcript has no timestamped cues")
+    with open(args.beats, encoding="utf-8") as handle:
+        beats = json.load(handle)
     out = {}
     for asset, items in beats.items():
         print(f"\n=== {asset} ===")
@@ -98,7 +107,13 @@ def main():
                           "end": round(m["end"], 2), "score": round(m["score"], 3),
                           "heard": m["text"]})
         out[asset] = found
-    json.dump(out, open(sys.argv[3], "w") if len(sys.argv) > 3 else sys.stdout, indent=2)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as handle:
+            json.dump(out, handle, indent=2)
+            handle.write("\n")
+    else:
+        json.dump(out, sys.stdout, indent=2)
+        print()
 
 
 if __name__ == "__main__":

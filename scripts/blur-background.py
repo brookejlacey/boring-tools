@@ -9,18 +9,16 @@ hair and that flicker reads as cheap, which is the whole reason not to use them.
 The background is a blurred copy of the ACTUAL background, not a flat colour,
 so it reads as depth of field instead of a green-screen replacement.
 
-  ~/.venvs/rvm/bin/python scripts/blur-background.py IN.MOV OUT.mp4 \
+  python3 scripts/blur-background.py IN.MOV OUT.mp4 \
       [--start 12.5] [--end 41.0] [--blur 45] [--downsample 0.25]
 
 Runs on Apple Silicon via MPS when available. Audio is copied from the source.
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
-
-import numpy as np
-import torch
 
 
 def probe(path):
@@ -61,9 +59,25 @@ def main():
     ap.add_argument("--downsample", type=float, default=None,
                     help="RVM inference scale; auto from width if omitted")
     ap.add_argument("--model", default="mobilenetv3", choices=["mobilenetv3", "resnet50"])
+    ap.add_argument("--model-repo", default=os.environ.get("RVM_REPO"),
+                    help="local RobustVideoMatting v1.0.0 checkout")
+    ap.add_argument("--weights", help="local .pth weights for the selected model")
     ap.add_argument("--spans", help="span file; only these ranges are kept and matted")
     ap.add_argument("--audio", help="pre-cut audio track to mux (must match the spans)")
     args = ap.parse_args()
+
+    import numpy as np
+    import torch
+
+    if not args.model_repo or not os.path.isdir(args.model_repo):
+        sys.exit("blur-background: --model-repo must name a local "
+                 "RobustVideoMatting v1.0.0 checkout")
+    weights = args.weights or os.path.join(
+        os.path.expanduser(os.environ.get(
+            "BORING_TOOLS_MODEL_DIR", "~/.cache/boring-tools")),
+        "rvm", f"rvm_{args.model}.pth")
+    if not os.path.isfile(weights):
+        sys.exit(f"blur-background: no local weights at {weights}")
 
     W, H, FPS = probe(args.src)
     # RVM wants the inference side around 512px. 4K vertical -> ~0.25.
@@ -71,8 +85,11 @@ def main():
     dev = "mps" if torch.backends.mps.is_available() else "cpu"
     print(f"{W}x{H} @ {FPS:.2f}fps | device={dev} | downsample={ds:.3f}", file=sys.stderr)
 
-    model = torch.hub.load("PeterL1n/RobustVideoMatting", args.model,
-                           trust_repo=True).to(dev).eval()
+    model = torch.hub.load(args.model_repo, args.model, source="local",
+                           pretrained=False)
+    state = torch.load(weights, map_location="cpu", weights_only=True)
+    model.load_state_dict(state)
+    model = model.to(dev).eval()
 
     spans = []
     if args.spans:
@@ -162,9 +179,14 @@ def main():
 
     src.stdout.close()
     dst.stdin.close()
-    dst.wait()
+    src_rc = src.wait()
+    dst_rc = dst.wait()
+    if src_rc or dst_rc:
+        print(f"pipeline failed: decoder {src_rc}, encoder {dst_rc}", file=sys.stderr)
+        return 2
     print(f"done: {kept} frames ({kept / FPS:.1f}s) -> {args.dst}", file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

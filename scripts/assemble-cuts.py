@@ -14,7 +14,7 @@ crop that follows the face frame by frame reads as a bad auto-reframe.
   cuts.tsv:   start  end  frame  label      (frame: wide | mid | close)
   faces.tsv:  from scripts/face-track.py, keyed by the same span ids
 
-  ~/.venvs/rvm/bin/python scripts/assemble-cuts.py SRC.MOV cuts.tsv faces.tsv OUT.mp4
+  python3 scripts/assemble-cuts.py SRC.MOV cuts.tsv faces.tsv OUT.mp4
 
 Vertical output from a horizontal source is the default because that is the
 shoot: 16:9 4K in, 9:16 for TikTok/Reels out. `wide` is then the full height of
@@ -23,7 +23,6 @@ the source, and there is no framing looser than that.
 import argparse
 import os
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile

@@ -137,7 +137,6 @@ def main():
     W, H = int(probe[0]), int(probe[1])
     portrait = H > W
 
-    tmp = tempfile.mkdtemp()
     rows = load_timeline(tl)
     fracs = [(i + 0.5) / a.samples for i in range(a.samples)]
     here = os.path.dirname(os.path.abspath(a.clip))
@@ -152,14 +151,15 @@ def main():
     if portrait and band:
         lines.insert(0, f"# band\t{band[0]}\t{band[1]}")
     vals = []
-    for r in rows:
-        samples = [grab(a.clip, r["out"] + r["dur"] * f, tmp) for f in fracs]
-        v = (min(subject_top(im, band) for im in samples) if portrait
-             else max(right_edge(im) for im in samples))
-        vals.append(v)
-        lines.append(f"{r['id']}\t{r['frame']}\t{r['label']}\t{v}")
-        print(f"{r['id']:>4} {r['frame']:>6} {r['label']:<32} {v:>6}",
-              file=sys.stderr)
+    with tempfile.TemporaryDirectory() as tmp:
+        for r in rows:
+            samples = [grab(a.clip, r["out"] + r["dur"] * f, tmp) for f in fracs]
+            v = (min(subject_top(im, band) for im in samples) if portrait
+                 else max(right_edge(im) for im in samples))
+            vals.append(v)
+            lines.append(f"{r['id']}\t{r['frame']}\t{r['label']}\t{v}")
+            print(f"{r['id']:>4} {r['frame']:>6} {r['label']:<32} {v:>6}",
+                  file=sys.stderr)
 
     tightest = min(vals) if portrait else max(vals)
     lines.append(f"{'#min' if portrait else '#max'}\t{tightest}")

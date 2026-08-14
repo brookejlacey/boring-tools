@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Rebuild a whole ad set end to end. This is the real script from the shoot the
-# example TSVs came from, with the paths turned into variables.
+# Rebuild a whole ad set end to end. This is the reference script from the shoot.
+# The public repository does not include the source footage or private assets.
+# Read example/README.md before adapting it to another shoot.
 #
 #   SHOOT=~/Movies/shoots/2026-08-20 TAKE=IMG_1234 example/rebuild.sh
 #
@@ -47,7 +48,7 @@ for LEN in 15 30 60; do
 
     COLARG=()
     if [ "$W" -gt "$H" ]; then
-      [ -f "$EDGE_FILE" ] || python3 "$REPO/scripts/subject-edge.py" "$CLIP" \
+      [ -f "$EDGE_FILE" ] || python3 "$REPO/scripts/subject-bounds.py" "$CLIP" \
         --out "$EDGE_FILE"
       EDGE=$(awk -F'\t' '/^#max/{print $2}' "$EDGE_FILE")
       X0=$(( EDGE + 74 )); CW=$(( W - X0 - 48 ))

@@ -26,7 +26,7 @@ def probe(path, stream, fields):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", stream,
          "-show_entries", f"stream={fields}", "-of", "default=nw=1:nk=1", path],
-        capture_output=True, text=True).stdout.strip().split("\n")
+        capture_output=True, text=True, check=True).stdout.strip().split("\n")
     return [x for x in out if x != ""]
 
 
@@ -43,14 +43,24 @@ def packet_times(path):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0",
          "-show_entries", "packet=pts_time", "-of", "csv=p=0", path],
-        capture_output=True, text=True).stdout.split()
+        capture_output=True, text=True, check=True).stdout.split()
     return sorted(float(x) for x in out if x.strip())
+
+
+def frame_rate(path):
+    value = (probe(path, "v:0", "avg_frame_rate") or [""])[0]
+    num, _, den = value.partition("/")
+    fps = float(num) / float(den or 1)
+    if fps <= 0:
+        raise ValueError("invalid frame rate")
+    return fps
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("paths", nargs="+", help="files, globs, or a directory")
-    ap.add_argument("--fps", type=float, default=30.0)
+    ap.add_argument("--fps", type=float,
+                    help="override the frame rate reported by each file")
     ap.add_argument("--tol-ms", type=float, default=1.0)
     ap.add_argument("--av-tol-ms", type=float, default=50.0)
     a = ap.parse_args()
@@ -67,36 +77,56 @@ def main():
         print("no files matched", file=sys.stderr)
         return 2
 
-    print(f"{'file':38} {'WxH':>10} {'frames':>7} {'video':>8} {'audio':>8} {'drift':>9}  check")
+    print(f"{'file':38} {'WxH':>10} {'fps':>7} {'frames':>7} "
+          f"{'video':>8} {'audio':>8} {'drift':>9}  check")
     all_ok = True
     for f in files:
-        wh = probe(f, "v:0", "width,height")
-        nb = (probe(f, "v:0", "nb_frames") or ["?"])[0]
-        vd = float((probe(f, "v:0", "duration") or [0])[0])
-        adur = probe(f, "a:0", "duration")
-        ad = float(adur[0]) if adur else float("nan")
-        t = packet_times(f)
-        drift = max(abs(t[i] - i / a.fps) for i in range(len(t))) * 1000 if t else float("nan")
-
         problems = []
-        if not t:
-            problems.append("no video packets")
-        elif drift > a.tol_ms:
-            problems.append(f"drift {drift:.1f}ms off a {a.fps:g}fps grid")
-        if adur and abs(vd - ad) * 1000 > a.av_tol_ms:
-            problems.append(f"video {vd:.3f}s vs audio {ad:.3f}s")
-        if not adur:
-            problems.append("no audio stream")
+        wh, nb = [], "?"
+        fps = a.fps or float("nan")
+        vd = ad = drift = float("nan")
+        try:
+            wh = probe(f, "v:0", "width,height")
+            nb = (probe(f, "v:0", "nb_frames") or ["?"])[0]
+            vd = float((probe(f, "v:0", "duration") or [0])[0])
+            adur = probe(f, "a:0", "duration")
+            ad = float(adur[0]) if adur else float("nan")
+            t = packet_times(f)
+            fps = a.fps or frame_rate(f)
+            drift = (max(abs(t[i] - i / fps) for i in range(len(t))) * 1000
+                     if t else float("nan"))
+
+            if len(wh) != 2 or any(int(v) <= 0 for v in wh):
+                problems.append("invalid dimensions")
+            if not t:
+                problems.append("no video packets")
+            elif drift > a.tol_ms:
+                problems.append(f"drift {drift:.1f}ms off a {fps:g}fps grid")
+            if nb.isdigit() and int(nb) != len(t):
+                problems.append(f"stream says {nb} frames, found {len(t)} packets")
+            if vd <= 0:
+                problems.append("invalid video duration")
+            if adur and abs(vd - ad) * 1000 > a.av_tol_ms:
+                problems.append(f"video {vd:.3f}s vs audio {ad:.3f}s")
+            if not adur:
+                problems.append("no audio stream")
+        except (OSError, subprocess.CalledProcessError, ValueError, IndexError) as exc:
+            problems.append(f"probe failed: {exc}")
 
         ok = not problems
-        all_ok &= ok
+        all_ok = all_ok and ok
         size = "x".join(wh) if len(wh) == 2 else "?"
-        print(f"{os.path.basename(f):38} {size:>10} {nb:>7} {vd:8.3f} {ad:8.3f} "
+        print(f"{os.path.basename(f):38} {size:>10} {fps:7.3f} {nb:>7} "
+              f"{vd:8.3f} {ad:8.3f} "
               f"{drift:8.3f}ms  {'PASS' if ok else 'FAIL: ' + '; '.join(problems)}")
 
     print()
-    print(f"{len(files)} files, {'all PASS' if all_ok else 'FAILURES'} : "
-          f"every render on the {a.fps:g}fps grid, audio within {a.av_tol_ms:g}ms of picture")
+    if all_ok:
+        basis = f"the {a.fps:g}fps override" if a.fps else "each reported frame rate"
+        print(f"{len(files)} files, all PASS: frame counts match {basis}; "
+              f"audio stays within {a.av_tol_ms:g}ms of picture")
+    else:
+        print(f"{len(files)} files, FAILURES: see the failed checks above")
     return 0 if all_ok else 1
 
 

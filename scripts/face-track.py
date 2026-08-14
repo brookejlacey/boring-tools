@@ -17,7 +17,7 @@ YuNet return nothing at all on a large, well-lit, front-facing face. Detection
 has to run on a SQUARE window cut from the frame. That is what this does, and
 why it scans two windows rather than one.
 
-  ~/.venvs/rvm/bin/python scripts/face-track.py SRC.MOV spans.tsv [--samples 5]
+  python3 scripts/face-track.py SRC.MOV spans.tsv [--samples 5]
 
 Emits "id cx cy w h n" as TSV, in normalised 0-1 source coordinates. Spans with
 no detection inherit the median of the spans that had one and are marked n=0.
@@ -26,23 +26,22 @@ import argparse
 import os
 import subprocess
 import sys
-import urllib.request
 
 import numpy as np
 
 # Weights are ~230KB and cached outside the repo, alongside the whisper models,
 # on the same rule that keeps model blobs out of git.
-MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_detector/"
-             "blaze_face_short_range/float16/1/blaze_face_short_range.tflite")
-MODEL_PATH = os.path.expanduser("~/.cache/cv-models/blaze_face_short_range.tflite")
+MODEL_ROOT = os.path.expanduser(os.environ.get(
+    "BORING_TOOLS_MODEL_DIR", "~/.cache/boring-tools"))
+MODEL_PATH = os.path.join(MODEL_ROOT, "vision", "blaze_face_short_range.tflite")
 DET_SIZE = 256          # what the square window is resampled to before detection
 
 
 def model_path():
     if not os.path.exists(MODEL_PATH):
-        os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
-        print(f"# fetching BlazeFace weights -> {MODEL_PATH}", file=sys.stderr)
-        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+        setup = os.path.join(os.path.dirname(__file__), "download-models.py")
+        sys.exit(f"face-track: no model at {MODEL_PATH}\n"
+                 f"  python3 {setup} face")
     return MODEL_PATH
 
 
@@ -130,6 +129,8 @@ def main():
     ap.add_argument("spans")
     ap.add_argument("--samples", type=int, default=5)
     a = ap.parse_args()
+    if a.samples < 1:
+        ap.error("--samples must be at least 1")
 
     import cv2
     import mediapipe as mp
@@ -162,18 +163,19 @@ def main():
             if b:
                 boxes.append(b)
         if boxes:
-            found[sid] = np.median(np.array(boxes), axis=0)
+            found[sid] = (np.median(np.array(boxes), axis=0), len(boxes))
 
     if not found:
         print("no faces found in any span", file=sys.stderr)
         return 1
-    fallback = np.median(np.array(list(found.values())), axis=0)
+    fallback = np.median(np.array([box for box, _ in found.values()]), axis=0)
 
     for sid, s, e in rows:
-        b = found.get(sid)
-        n = len(found) and (a.samples if b is not None else 0)
-        if b is None:
-            b = fallback
+        result = found.get(sid)
+        if result is None:
+            b, n = fallback, 0
+        else:
+            b, n = result
         print(f"{sid}\t{b[0]:.4f}\t{b[1]:.4f}\t{b[2]:.4f}\t{b[3]:.4f}\t{n}")
 
     print(f"# {len(found)}/{len(rows)} spans had a detected face", file=sys.stderr)

@@ -52,6 +52,8 @@ never apply the same fix in six output files when it belongs once in source.
 5. **Every on-screen claim must be checkable.** The product's own price and terms, the speaker's own
    credential. No invented numbers, no install counts, no ratings.
 6. **Report, do not ask.** Make the call, apply it, rebuild, verify, then say what changed.
+7. **Keep runtime offline.** If a model is missing, stop and run `scripts/download-models.py` as a
+   separate setup action. Never fetch code or models during a video job.
 
 ## Failure modes already paid for. Do not re-derive these.
 
@@ -65,6 +67,8 @@ never apply the same fix in six output files when it belongs once in source.
 - **Rasterize caption text with Pillow.** Homebrew ffmpeg frequently has no text renderer compiled
   in, and the failure is confusing.
 - **Default to `h264_videotoolbox`** on Apple Silicon. Keep `libx264` as the named escape hatch.
+- **Load optional RVM code and weights from local paths.** Never execute a remote repository through
+  `torch.hub` during a video job.
 - Measuring a subject edge against **one** wall reference reports the room's brightness falloff as
   subject and pins the edge at the frame border on every cut. Compare against a **rolling baseline**
   of the wall beside each column: a falloff is a drift, a person is a step.
