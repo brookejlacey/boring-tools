@@ -68,6 +68,7 @@ for LEN in 15 30 60; do
     python3 "$REPO/scripts/caption-burn.py" "$CLIP" "$SRC" \
       --underlay "$LAYERS/broll-$LEN-$NAME" \
       --underlay "$LAYERS/gfx-$LEN-$NAME"
+    python3 "$REPO/scripts/check-sync.py" "$SRC" "$CLIP"
   done
 done
 

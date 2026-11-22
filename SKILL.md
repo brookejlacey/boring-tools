@@ -37,6 +37,7 @@ never apply the same fix in six output files when it belongs once in source.
     wall-graphics       cards scheduled off cut LABELS
     caption-burn        --underlay for each layer, one encode generation
     verify              dimensions, frame count, a/v duration, drift
+    check-sync          per cut, sound and picture from the same source moment
 
 ## Rules that are not negotiable
 
@@ -46,7 +47,9 @@ never apply the same fix in six output files when it belongs once in source.
 2. **Fix in source space, once.** A blemish on the wall gets removed from the take, not from six
    finished files.
 3. **Nothing is finished until it verifies.** Dimensions, frame count, audio duration against video
-   duration, and timestamp drift against the frame grid. Report the numbers.
+   duration, and timestamp drift against the frame grid, then `scripts/check-sync.py` against the
+   source for lip sync per cut. verify.py compares lengths only and cannot see a late picture.
+   Report the numbers.
 4. **Never cut from a restarted take.** If the speaker abandoned an attempt, that footage is
    rejected, even if a fragment of it is usable.
 5. **Every on-screen claim must be checkable.** The product's own price and terms, the speaker's own

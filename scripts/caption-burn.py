@@ -131,7 +131,11 @@ def load_corrections(path):
         if not line.strip() or "\t" not in line:
             continue
         wrong, right = [p.strip() for p in line.split("\t", 1)]
-        w, r = wrong.upper().split(), right.upper().split()
+        # "_" on the right joins words into ONE caption slot, so a one-word
+        # mishearing can become two words and keep its timing: "INTACT" ->
+        # "IN_TECH" draws as "IN TECH" for the duration of the misheard word.
+        w = wrong.upper().split()
+        r = [t.replace("_", " ") for t in right.upper().split()]
         if not w or len(w) != len(r):
             print(f"# skipping uneven correction: {wrong!r} -> {right!r}",
                   file=sys.stderr)
@@ -287,6 +291,9 @@ def main():
                          "Repeatable; layers composite in the order given, so "
                          "adding the wall graphics costs no further generation.")
     ap.add_argument("--baseline", type=float, default=BASELINE)
+    ap.add_argument("--type-frac", type=float, default=TYPE_FRAC,
+                    help="caption type size as a fraction of frame height; "
+                         "stroke and padding scale with it")
     ap.add_argument("--corrections",
                     default=os.path.join(os.path.dirname(os.path.dirname(
                         os.path.abspath(__file__))), "voice", "caption-corrections.tsv"))
@@ -298,6 +305,7 @@ def main():
     a = ap.parse_args()
 
     globals()["BASELINE"] = a.baseline
+    globals()["TYPE_FRAC"] = a.type_frac
     tl_path = os.path.splitext(a.clip)[0] + ".timeline.tsv"
     if not os.path.exists(tl_path):
         print(f"no timeline beside {a.clip}; re-render with assemble-cuts.py",

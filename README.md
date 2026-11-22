@@ -15,9 +15,7 @@ Your directions stay plain. The current public setup still uses a terminal.
 
 One phone take produced twelve finished files across three lengths and two aspect ratios.
 
-[![A review grid with the finished video set](https://brookejlacey.com/boring-tools/img/review-page.jpg)](https://brookejlacey.com/boring-tools)
-
-The [full build record](https://brookejlacey.com/boring-tools) shows the cut list, wall cards and final verification.
+The [`example/`](example/) folder holds the real cut list, b-roll plan, measured edges and the rebuild script from that shoot.
 
 ## Do this
 
@@ -26,15 +24,19 @@ The [full build record](https://brookejlacey.com/boring-tools) shows the cut lis
 ```
 mkdir my-video-project
 cd my-video-project
-npx skills add brookejlacey/boring-tools -a claude-code -y
-brew install ffmpeg whisper-cpp
-python3 -m venv .venv
+npx -y skills add brookejlacey/boring-tools -a claude-code -y
+brew install ffmpeg whisper-cpp python@3.12
+python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r .claude/skills/boring-tools/requirements.lock
 python3 .claude/skills/boring-tools/scripts/download-models.py
 ```
 
 The last command downloads three pinned models. It verifies each file before use. The speech model is about 488MB.
+
+If you use the `python3` that ships with macOS, the install fails: it is Python 3.9 and the pinned packages need 3.11 or newer. That's why the venv is made with `python3.12`.
+
+If you run `npx skills update` later, it overwrites the skill folder, so any change Claude made inside `.claude/skills/boring-tools` is lost. Keep your own edits in your project folder.
 
 **B. Tell Claude what you want.**
 
@@ -96,7 +98,7 @@ You are not meant to edit those files by hand. They exist so the agent has somet
 | 2 | `speech-spans.py`, `word-spans.py` | Per-span transcription with word-level timing. |
 | 3 | `take_cutlist.py` | Groups repeated attempts at the same line, flags the last as the keeper. Proposes, never cuts. |
 | 4 | `match-beats.py` | Finds a scripted beat inside a long take. |
-| 5 | `face-track.py` | Face per frame so crops follow. Detection runs on a square crop. |
+| 5 | `face-track.py` | Face per frame so crops follow. Detection runs on square windows across the frame. |
 | 6 | `eyeline.py` | Holds eyes on one line across cuts of different tightness. |
 | 7 | `subject-bounds.py` | Measures the subject's real edge and top per cut. Replaced a typed constant that was 286px wrong. |
 | 8 | `assemble-cuts.py` | `cuts.tsv` in, `timeline.tsv` out, renders, asserts sync. |
@@ -105,6 +107,7 @@ You are not meant to edit those files by hand. They exist so the agent has somet
 | 11 | `caption-burn.py` | One word at a time. Composites the other layers in the same pass so the job costs one encode generation. |
 | 12 | `wall-clean.py` | Removes a fixed object from a wall across a whole take by borrowing clean wall from the same frame. |
 | 13 | `verify.py` | Dimensions, frame count, audio against video, drift off the grid. Non-zero exit on failure. |
+| 14 | `check-sync.py` | Matches each cut's sound and picture back to the source and measures lip sync per cut. Catches a picture that lands frames late, which `verify.py` cannot see. |
 
 Extras: `blur-background.py` (needs `pip install torch`, a local RVM v1.0.0 checkout
 and local weights),
@@ -121,7 +124,8 @@ handed a clean tool will re-derive the same wrong answers, so the wrong answers 
 one.
 
 - **Resolve phone rotation before any geometry.** Metadata and pixels disagree until you do.
-- **Run face detection on a square crop**, not the full frame.
+- **Run face detection on square windows**, not the full frame. A landscape frame needs left, centre and right windows, or a speaker right of centre is missed.
+- **Never seek with `-ss` before `-i` on phone HEVC.** It lands one to three frames late while the audio is exact, so lip sync drifts up to 100 ms and every length check still passes. Seek early, then pick the frame on the source clock.
 - **Transcribe per speech span.** A long silence makes a transcriber invent sentences.
 - **Rasterize caption text with Pillow.** Most ffmpeg builds ship with no text renderer.
 - **Never measure a subject edge against one wall reference.** A room falls off in brightness across the
@@ -146,7 +150,7 @@ Measured, not preferences.
 - **Landscape puts screen recordings in the column beside the speaker.** Vertical keeps the full-frame
   cutaway, because there the speaker spans the whole width and there is no wall.
 - **Cards scale by one factor** across type, padding, radius and shadow.
-- **Captions: one word, white, black outline, 0.032 of frame height.**
+- **Captions: one word, white, black outline, 0.032 of frame height** (`--type-frac` to change it). In a corrections file, `_` joins two words into one caption slot, so `INTACT` → `IN_TECH` shows "IN TECH" for the misheard word's duration.
 - **Every claim on a card has to be checkable.** No install counts, no ratings, no invented numbers.
 - **Hardware encode by default** (`h264_videotoolbox`), measured faster at no visible cost.
 

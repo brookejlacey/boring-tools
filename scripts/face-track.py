@@ -94,15 +94,23 @@ def detect_face(det, mp, cv2, img):
     """Best face in the frame, in normalised frame coordinates, or None.
 
     Scans square windows down the frame rather than handing the detector the
-    whole portrait image, for the reason in the module docstring. Two windows
-    cover a talking head: one at the top, one straddling the middle.
+    whole frame, for the reason in the module docstring. Portrait gets two
+    windows (top, middle); landscape gets three (left, centre, right).
     """
     ih, iw = img.shape[:2]
     side = min(iw, ih)
     best = None
-    for top in (0, int((ih - side) * 0.35)):
+    # Portrait: a window at the top and one straddling the middle. Landscape: left, centre and
+    # right. A landscape frame used to get only the LEFT square, so a speaker sitting right of
+    # centre showed the detector half a face and every punch-in landed beside them.
+    if ih >= iw:
+        windows = [(0, top) for top in (0, int((ih - side) * 0.35))]
+    else:
+        windows = [(left, 0) for left in (0, (iw - side) // 2, iw - side)]
+    for left, top in windows:
         top = max(0, min(ih - side, top))
-        win = np.ascontiguousarray(img[top:top + side, 0:side])
+        left = max(0, min(iw - side, left))
+        win = np.ascontiguousarray(img[top:top + side, left:left + side])
         small = cv2.resize(win, (DET_SIZE, DET_SIZE))
         res = det.detect(mp.Image(image_format=mp.ImageFormat.SRGB,
                                   data=np.ascontiguousarray(small)))
@@ -110,7 +118,7 @@ def detect_face(det, mp, cv2, img):
             score = d.categories[0].score
             b = d.bounding_box
             k = side / DET_SIZE
-            cx = (b.origin_x + b.width / 2) * k / iw
+            cx = (left + (b.origin_x + b.width / 2) * k) / iw
             cy = (top + (b.origin_y + b.height / 2) * k) / ih
             w = b.width * k / iw
             h = b.height * k / ih

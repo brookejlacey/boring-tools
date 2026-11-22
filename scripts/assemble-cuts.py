@@ -290,12 +290,24 @@ def main():
                 face = faces.get(c["face"], median_face)
                 cw, ch, x, y = crop_rect(c["frame"], face, W, H, out_w, out_h)
                 seg = os.path.join(work, f"c{i:03d}.mp4")
+                # SEEK: never trust an input-side -ss to land on the right frame.
+                # On a phone HEVC take with reordered frames it landed 1-3 frames
+                # LATE on three of seven cuts while atrim put the audio exactly
+                # where asked: up to 100ms of lip-sync error that every container
+                # check passed (see check-sync.py). So seek coarsely to 2s before
+                # the cut with timestamps kept, then choose the frame on the
+                # source's own clock: the one ON SCREEN at start, i.e. the last
+                # frame that began at or before it. trim=start=T alone would drop
+                # a frame that began a few ms before T and run a frame late.
+                pre = min(2.0, c["start"])
+                first = max(0.0, c["start"] - 1.0 / fps + 1e-4)
                 subprocess.run(
                     ["ffmpeg", "-nostdin", "-v", "error", "-y",
-                     *hwdec,
-                     "-ss", f"{c['start']:.6f}", "-t", f"{c['frames'] / fps:.6f}",
+                     *hwdec, "-copyts",
+                     "-ss", f"{c['start'] - pre:.6f}",
                      "-i", a.src, "-an",
-                     "-vf", f"crop={cw}:{ch}:{x}:{y},scale={out_w}:{out_h}:"
+                     "-vf", f"trim=start={first:.6f},setpts=PTS-STARTPTS,"
+                            f"crop={cw}:{ch}:{x}:{y},scale={out_w}:{out_h}:"
                             f"flags=lanczos,setsar=1,fps={fps}",
                      "-frames:v", str(c["frames"]),
                      *vcodec,

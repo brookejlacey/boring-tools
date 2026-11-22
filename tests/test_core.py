@@ -24,6 +24,48 @@ class CoreTests(unittest.TestCase):
         cls.clip_rank = load_script("clip_rank", "scripts/clip_rank.py")
         cls.wall_graphics = load_script("wall_graphics", "scripts/wall-graphics.py")
 
+    def test_face_right_of_centre_in_landscape_is_found(self):
+        import numpy as np
+        face_track = load_script("face_track", "scripts/face-track.py")
+        img = np.zeros((360, 640, 3), np.uint8)
+        img[140:220, 500:580] = 255            # the "face": right third of the frame
+
+        class Box:
+            def __init__(self, x, y, w, h):
+                self.origin_x, self.origin_y, self.width, self.height = x, y, w, h
+
+        class Det:
+            def detect(self, image):
+                a = image.numpy_view() if hasattr(image, "numpy_view") else image.data
+                ys, xs = np.nonzero(a[..., 0] > 128)
+                if not len(xs):
+                    return type("R", (), {"detections": []})()
+                box = Box(xs.min(), ys.min(), xs.max() - xs.min(), ys.max() - ys.min())
+                cat = type("C", (), {"score": 0.9})()
+                return type("R", (), {"detections": [
+                    type("D", (), {"bounding_box": box, "categories": [cat]})()]})()
+
+        class MP:
+            class ImageFormat:
+                SRGB = 0
+
+            class Image:
+                def __init__(self, image_format, data):
+                    self.data = data
+
+        import cv2
+        cx, cy, w, h = face_track.detect_face(Det(), MP, cv2, img)
+        self.assertAlmostEqual(cx, 540 / 640, delta=0.02)
+        self.assertAlmostEqual(cy, 180 / 360, delta=0.02)
+
+    def test_underscore_joins_two_caption_words_into_one_slot(self):
+        caption_burn = load_script("caption_burn", "scripts/caption-burn.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            tsv = Path(tmp) / "c.tsv"
+            tsv.write_text("intact\tin_tech\n", encoding="utf-8")
+            self.assertEqual(caption_burn.load_corrections(str(tsv)),
+                             [(["INTACT"], ["IN TECH"])])
+
     def test_clip_cut_uses_an_argument_list(self):
         video = "/videos/a file'; touch never"
         out = "/videos/out file.mp4"
