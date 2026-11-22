@@ -66,6 +66,23 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(caption_burn.load_corrections(str(tsv)),
                              [(["INTACT"], ["IN TECH"])])
 
+    def test_cut_start_snaps_to_the_nearest_source_frame(self):
+        assemble = load_script("assemble_cuts", "scripts/assemble-cuts.py")
+        pts = [38.208333, 38.241667, 38.275, 38.31, 38.343333]
+        self.assertEqual(assemble.snap_to_frame(38.27, pts), 38.275)
+        self.assertEqual(assemble.snap_to_frame(38.29, pts), 38.275)
+        self.assertEqual(assemble.snap_to_frame(38.30, pts), 38.31)
+        self.assertEqual(assemble.snap_to_frame(0.0, pts), 38.208333)
+
+    def test_sync_check_models_the_nearest_source_frame(self):
+        import numpy as np
+        check_sync = load_script("check_sync", "scripts/check-sync.py")
+        src_t = np.array([0.0, 0.035, 0.068333, 0.101667])
+        # 1/30 s in: the frame that began at 0.035 is nearest, not the one at 0
+        self.assertEqual(check_sync.nearest(src_t, 1 / 30), 1)
+        self.assertEqual(check_sync.nearest(src_t, 0.01), 0)
+        self.assertEqual(check_sync.nearest(src_t, 9.0), 3)
+
     def test_clip_cut_uses_an_argument_list(self):
         video = "/videos/a file'; touch never"
         out = "/videos/out file.mp4"

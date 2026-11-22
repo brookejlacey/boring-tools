@@ -11,10 +11,13 @@ measures that, per cut, against the source:
          to the sample.
   VIDEO  template-match render frames back into the source (the framing level
          gives the crop scale, the match finds its position) at a range of frame
-         offsets; the best offset is the error, refined sub-frame by a parabola.
-         The caption band is masked out, so captioned renders check cleanly.
+         offsets; the best offset, in whole frames, is the error. The caption
+         band is masked out, so captioned renders check cleanly.
+  START  the gap between the cut's source time and the start of the frame its
+         picture opens on, from timestamps. A cut that starts mid-frame puts
+         the picture up to a frame ahead of its own sound.
 
-Lip sync error per cut = audio lag - video lag. If both are ~0 the render keeps
+Lip sync error per cut = audio lag - (video lag + start gap). If both are ~0 the render keeps
 the source's own A/V relationship on every cut.
 
 Source frames are mapped by their REAL presentation timestamps: phone footage is
@@ -43,6 +46,7 @@ EDGE = 0.15                   # seconds kept clear of each join for audio
 SEARCH_A = 0.25               # audio lag search, seconds
 SEARCH_V = 4                  # video offset search, frames
 TOL_A_MS, TOL_V_FR, TOL_AV_MS = 5.0, 0.5, 20.0
+TIE = 0.0005                  # match scores this close are a tie
 
 
 def run(cmd):
@@ -116,20 +120,35 @@ def video_lag(out_f, src_f, src_t, out_fps, c, src_w, src_h):
         tmpl = cv2.resize(out_f[j], (int(round(cw)), int(round(ch))),
                           interpolation=cv2.INTER_AREA)[:th]
         want = c["src"] + (j - first) / out_fps
-        # the frame ON SCREEN at `want`: last one that began at or before it
-        # (0.1ms tie tolerance, the same rule assemble-cuts.py selects with)
-        i0 = max(0, int(np.searchsorted(src_t, want + 1e-4, side="right")) - 1)
+        # the source frame that STARTS nearest `want`: the rule ffmpeg's fps
+        # filter resamples a variable-rate take with. The frame on screen at
+        # `want` (last one begun at or before it) is the wrong model: on a phone
+        # take whose frames start a few ms off the 30fps grid it expects the
+        # previous frame, and a still close-up, where neighbours barely differ,
+        # then reads a cut that matches frame for frame as half a frame late.
+        i0 = nearest(src_t, want)
         for n, k in enumerate(range(-SEARCH_V, SEARCH_V + 1)):
             i = min(max(i0 + k, 0), len(src_f) - 1)
             scores[n] += cv2.matchTemplate(src_f[i], tmpl, cv2.TM_CCOEFF_NORMED).max()
     scores /= len(picks)
     b = int(np.argmax(scores))
-    sub = 0.0
-    if 0 < b < len(scores) - 1:
-        l, m, r = scores[b - 1], scores[b], scores[b + 1]
-        den = l - 2 * m + r
-        sub = 0.5 * (l - r) / den if den else 0.0
-    return b - SEARCH_V + sub, scores[b], scores[b] - np.delete(scores, b).max()
+    # A still shot matches its neighbours equally well. When the claimed
+    # frame scores within TIE of the best, the footage cannot tell them apart,
+    # so it is no evidence of a shift: keep the claim.
+    if scores[SEARCH_V] >= scores[b] - TIE:
+        b = SEARCH_V
+    # Whole frames only. A render shows whole source frames, so a sub-frame
+    # fit between neighbours measures noise, worst on a still shot. The part of
+    # an offset smaller than a frame is the cut's start phase, measured exactly
+    # in main() from timestamps.
+    return b - SEARCH_V, scores[b], scores[b] - np.delete(scores, b).max()
+
+
+def nearest(src_t, t):
+    i = int(np.searchsorted(src_t, t))
+    if i > 0 and (i == len(src_t) or t - src_t[i - 1] <= src_t[i] - t):
+        i -= 1
+    return i
 
 
 def main():
@@ -159,16 +178,19 @@ def main():
 
     print(f"# {os.path.basename(a.clip)} vs {os.path.basename(a.source)}  "
           f"(source {len(src_t)} frames, {len(src_t) / src_t[-1]:.3f} avg fps)")
-    print("id   frame   label                       audio_ms  corr   video_fr  match  margin   av_ms  check")
+    print("id   frame   label                       audio_ms  corr   video_fr  start_ms  match  margin   av_ms  check")
     bad = 0
     for c in cuts:
         la, pa = audio_lag(out_a, src_a, c)
         lv, mv, margin = video_lag(out_f, src_f, src_t, out_fps, c, sw, sh)
-        av = la - lv * 1000 / out_fps
+        # The picture starts on the frame nearest src, the sound exactly at src:
+        # any gap between the two is lip-sync error no frame match can see.
+        phase = (src_t[nearest(src_t, c["src"])] - c["src"]) * 1000
+        av = la - (lv * 1000 / out_fps + phase)
         ok = abs(la) <= TOL_A_MS and abs(lv) <= TOL_V_FR and abs(av) <= TOL_AV_MS
         bad += not ok
         print(f"{c['id']}  {c['frame']:6s}  {c['label'][:26]:26s}  {la:+8.2f}  {pa:.3f}  "
-              f"{lv:+8.2f}  {mv:.3f}  {margin:.4f}  {av:+6.1f}  {'PASS' if ok else 'FAIL'}")
+              f"{lv:+8d}  {phase:+8.1f}  {mv:.3f}  {margin:.4f}  {av:+6.1f}  {'PASS' if ok else 'FAIL'}")
     print(f"\n{len(cuts) - bad}/{len(cuts)} cuts in sync "
           f"(tolerance audio {TOL_A_MS:g}ms, video {TOL_V_FR:g} frame, lip sync {TOL_AV_MS:g}ms)")
     return 1 if bad else 0

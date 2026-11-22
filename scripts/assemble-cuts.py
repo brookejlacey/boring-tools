@@ -21,6 +21,7 @@ shoot: 16:9 4K in, 9:16 for TikTok/Reels out. `wide` is then the full height of
 the source, and there is no framing looser than that.
 """
 import argparse
+import bisect
 import os
 import shutil
 import subprocess
@@ -99,6 +100,22 @@ def snap(db, gate, start, end, pad_head, pad_tail):
     e = (i0 + voiced[-1] + 1) * HOP + pad_tail
     # Never widen past what the caller asked for; this only ever tightens.
     return max(start, s), min(end, e)
+
+
+def probe_pts(src):
+    """Presentation times of every source video frame, sorted (phone takes are VFR)."""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "packet=pts_time", "-of", "csv=p=0", src],
+        capture_output=True, text=True, check=True).stdout
+    return sorted(float(x) for x in out.split() if x and x != "N/A")
+
+
+def snap_to_frame(t, pts):
+    """The source frame start nearest t."""
+    i = bisect.bisect_left(pts, t)
+    near = [p for p in pts[max(0, i - 1):i + 1]]
+    return min(near, key=lambda p: abs(p - t)) if near else t
 
 
 def probe_fps(src):
@@ -272,7 +289,13 @@ def main():
     # 0.43s ahead by the end, which is audible from a few seconds in and reads
     # as the whole edit slipping.
     fps = probe_fps(a.src)
+    # Start every cut ON a source frame. The picture can only begin where a
+    # frame begins, but atrim starts the sound exactly where asked, so a start
+    # that falls mid-frame put the picture up to one frame (33ms) ahead of its
+    # own sound. Measured 28ms on three cuts of a real phone take.
+    src_pts = probe_pts(a.src)
     for c in cuts:
+        c["start"] = snap_to_frame(c["start"], src_pts)
         n = max(1, round((c["end"] - c["start"]) * fps))
         c["frames"] = n
         c["end"] = c["start"] + n / fps
@@ -296,11 +319,10 @@ def main():
                 # where asked: up to 100ms of lip-sync error that every container
                 # check passed (see check-sync.py). So seek coarsely to 2s before
                 # the cut with timestamps kept, then choose the frame on the
-                # source's own clock: the one ON SCREEN at start, i.e. the last
-                # frame that began at or before it. trim=start=T alone would drop
-                # a frame that began a few ms before T and run a frame late.
+                # source's own clock. start is a frame's own time (snapped
+                # above), so trim 0.1ms before it to keep that frame.
                 pre = min(2.0, c["start"])
-                first = max(0.0, c["start"] - 1.0 / fps + 1e-4)
+                first = max(0.0, c["start"] - 1e-4)  # start IS a frame time now
                 subprocess.run(
                     ["ffmpeg", "-nostdin", "-v", "error", "-y",
                      *hwdec, "-copyts",
