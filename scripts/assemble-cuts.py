@@ -106,9 +106,14 @@ def probe_pts(src):
     """Presentation times of every source video frame, sorted (phone takes are VFR)."""
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-         "packet=pts_time", "-of", "csv=p=0", src],
+         "packet=pts_time,flags", "-of", "csv=p=0", src],
         capture_output=True, text=True, check=True).stdout
-    return sorted(float(x) for x in out.split() if x and x != "N/A")
+    t = []
+    for line in out.split():
+        x, _, flags = line.partition(",")
+        if x and x != "N/A" and "D" not in flags:   # a discarded packet is no frame
+            t.append(float(x))
+    return sorted(t)
 
 
 def snap_to_frame(t, pts):
@@ -312,6 +317,7 @@ def main():
             for i, c in enumerate(cuts, 1):
                 face = faces.get(c["face"], median_face)
                 cw, ch, x, y = crop_rect(c["frame"], face, W, H, out_w, out_h)
+                c["crop"] = f"{cw}x{ch}+{x}+{y}"
                 seg = os.path.join(work, f"c{i:03d}.mp4")
                 # SEEK: never trust an input-side -ss to land on the right frame.
                 # On a phone HEVC take with reordered frames it landed 1-3 frames
@@ -378,12 +384,13 @@ def main():
     # waiting to happen. The render states it once, as text.
     tl = os.path.splitext(a.out)[0] + ".timeline.tsv"
     with open(tl, "w") as f:
-        f.write("# id\tout_start\tsrc_start\tframes\tdur\tframe\tlabel\n")
+        # crop (source pixels, WxH+X+Y) lets check-sync.py rebuild each cut exactly
+        f.write("# id\tout_start\tsrc_start\tframes\tdur\tframe\tlabel\tcrop\n")
         t = 0.0
         for i, c in enumerate(cuts, 1):
             d = c["frames"] / fps
             f.write(f"{i:03d}\t{t:.6f}\t{c['start']:.6f}\t{c['frames']}\t{d:.6f}"
-                    f"\t{c['frame']}\t{c['label']}\n")
+                    f"\t{c['frame']}\t{c['label']}\t{c['crop']}\n")
             t += d
 
     ok = verify_sync(a.out, fps)

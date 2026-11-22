@@ -83,6 +83,17 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(check_sync.nearest(src_t, 0.01), 0)
         self.assertEqual(check_sync.nearest(src_t, 9.0), 3)
 
+    def test_sync_check_reads_the_crop_column(self):
+        check_sync = load_script("check_sync", "scripts/check-sync.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            tl = Path(tmp) / "c.timeline.tsv"
+            tl.write_text("# id\tout_start\tsrc_start\tframes\tdur\tframe\tlabel\tcrop\n"
+                          "001\t0.0\t22.305\t36\t1.2\tclose\teasy\t426x760+746+50\n"
+                          "002\t1.2\t30.0\t30\t1.0\twide\told\n", encoding="utf-8")
+            rows = check_sync.load_timeline(str(tl))
+        self.assertEqual(rows[0]["crop"], (426, 760, 746, 50))
+        self.assertIsNone(rows[1]["crop"])
+
     def test_clip_cut_uses_an_argument_list(self):
         video = "/videos/a file'; touch never"
         out = "/videos/out file.mp4"
